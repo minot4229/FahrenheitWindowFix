@@ -1,0 +1,13 @@
+*.exe
+*.dll
+*.bak
+*.zip
+*.pdb
+*.orig
+*.tmp
+*.user
+dist/
+bin/
+obj/
+Saves/
+FahrenheitWindowFix.backup/
