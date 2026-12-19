@@ -14,7 +14,7 @@ Write-Host "Built $exe"
 if ($Package) {
     $output = Join-Path $PSScriptRoot 'dist'
     [void][IO.Directory]::CreateDirectory($output)
-    $zip = Join-Path $output 'FahrenheitWindowFix-v1.0.0.zip'
+    $zip = Join-Path $output 'FahrenheitWindowFix-v1.0.1.zip'
     # Explicit list prevents accidental inclusion of the game, backups or user data.
     $files = @('Fahrenheit Display.exe','dgVoodoo.conf','Install.cmd','Install.ps1','Uninstall.cmd','Uninstall.ps1','README.md')
     $paths = $files | ForEach-Object { Join-Path $PSScriptRoot $_ }

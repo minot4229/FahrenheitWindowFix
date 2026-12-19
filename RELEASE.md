@@ -1,8 +1,10 @@
-# Fahrenheit Window Fix v1.0.0
+# Fahrenheit Window Fix v1.0.1
 
-**[Download FahrenheitWindowFix-v1.0.0.zip](https://github.com/minot4229/FahrenheitWindowFix/releases/download/v1.0.0/FahrenheitWindowFix-v1.0.0.zip)** · [Latest release](https://github.com/minot4229/FahrenheitWindowFix/releases/latest)
+**[Download FahrenheitWindowFix-v1.0.1.zip](https://github.com/minot4229/FahrenheitWindowFix/releases/download/v1.0.1/FahrenheitWindowFix-v1.0.1.zip)** · [Latest release](https://github.com/minot4229/FahrenheitWindowFix/releases/latest)
 
-This release fixes cropped startup menus and horizontal mouse drift in the Windows Steam edition of [Fahrenheit: Indigo Prophecy Remastered](https://store.steampowered.com/app/312840/).
+Version 1.0.1 fixes misplaced clicks on the **New Login** keyboard in [Fahrenheit: Indigo Prophecy Remastered](https://store.steampowered.com/app/312840/). The first version stopped horizontal drift but could select a neighboring key. The correction keeps the game's widescreen mouse calculation and prevents the game from moving the Windows cursor each frame.
+
+**Already using the v1.0.0 mouse fix?** Close the game, launcher and display panel. Extract the new ZIP and run **Install.cmd** once. The update keeps your original backup and display settings. Use the **new Uninstall.cmd** for removal. If you installed only the display features, uninstall that version before reinstalling.
 
 - **Windowed** lets you set a custom width, height and aspect ratio. Your size is saved when you switch modes.
 - **Maximized** uses the available work area and keeps the title bar and taskbar.
@@ -20,7 +22,9 @@ The installer uses Windows PowerShell 5.1 and verifies its [dgVoodoo2 v2.87.8](h
 
 ## Tested on a 2560 × 1440 desktop
 
-The game ran at 1920 × 1080 Windowed, 2560 × 1351 Maximized and 2560 × 1440 Borderless. Keyboard and mouse navigation worked in the game menus. For DualSense controllers, enable Steam Input and apply the Gamepad layout in Steam. Physical controller buttons were not tested.
+Clicking the same eight keys on **New Login** entered `AFKPVW50` correctly at 1920 × 1080 Windowed, 2560 × 1351 Maximized and 2560 × 1440 Borderless. Version 1.0.0 entered `CFJQUY49` in the maximized test. No profile was submitted.
+
+For DualSense controllers, enable Steam Input and apply the Gamepad layout in Steam. Physical controller buttons were not tested.
 
 ## Roll back
 

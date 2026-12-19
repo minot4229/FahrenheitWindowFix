@@ -11,7 +11,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $originalGame = '5D239E0E65A5AF4F7B6C51C94F4D4B3C14230B49DA70BC47018770E66BFD1BB6'
-$fixedGame = 'D7C84648ECE178E5CCB99ACA440F86D86198A8C69E322643C21D3A60F12AFE75'
+$legacyFixedGame = 'D7C84648ECE178E5CCB99ACA440F86D86198A8C69E322643C21D3A60F12AFE75'
+$fixedGame = 'C786E909D52C94D2A5982CD514783609570F9F2DA8D7EF4577F19A1CCC34DEE7'
 $archiveHash = '8F711A0CADD8D9B74A5092C2CC2805A07C5ACE9940D5ACD5E2EAF8007C979B9F'
 $libraryHash = '3E536F76B998388D5BDFC977B7FB7182BD8B8FA788BAF52931986E18EA8402A8'
 $tool = 'Fahrenheit Display.exe'
@@ -134,11 +135,12 @@ function Set-WindowedMode([string] $File) {
 function Set-MouseFix([string] $File) {
     Assert-Digest $File $originalGame
     $data = [IO.File]::ReadAllBytes($File)
-    if ([BitConverter]::ToString($data,0x43E4F,4) -ne '74-0F-D9-05' -or
-        [BitConverter]::ToString($data,0x43EBF,4) -ne 'DD-DA-5E-DD') { throw 'Unrecognized mouse coordinate logic.' }
-    # Reuse the existing unscaled pointer path for widescreen aspect ratios.
-    $data[0x43E4F] = 0xEB
-    $data[0x43E50] = 0x6E
+    if ([BitConverter]::ToString($data,0x1639CC,9) -ne '52-50-8B-CE-E8-EB-3C-ED-FF') {
+        throw 'Unrecognized cursor positioning code.'
+    }
+    # Skip the per-frame Direct3D cursor warp. Keep the game's own hit testing.
+    $data[0x1639CC] = 0xEB
+    $data[0x1639CD] = 0x07
     [IO.File]::WriteAllBytes($File,$data)
     Assert-Digest $File $fixedGame
 }
@@ -152,13 +154,13 @@ function Remove-Staging([string] $Dir) {
     if (![IO.Directory]::GetFileSystemEntries($Dir).Length) { [IO.Directory]::Delete($Dir,$false) }
 }
 
-function Restore-GameFile([string] $Name, [string] $Before, [string] $After) {
+function Restore-GameFile([string] $Name, [string] $Before, [string[]] $After) {
     $dest = Join-Path $game $Name
     $source = Join-Path $backup ($Name + '.orig')
     if (Test-Path -LiteralPath $dest) {
         $present = Get-Digest $dest
         if ($present -eq $Before) { return }
-        if ($present -ne $After) {
+        if ($present -notin $After) {
             # A game update or a manual edit takes precedence over our old copy.
             $saved = $dest + '.pre-windowfix-' + [Guid]::NewGuid().ToString('N') + '.bak'
             [IO.File]::Copy($source,$saved,$false)
@@ -171,20 +173,19 @@ function Restore-GameFile([string] $Name, [string] $Before, [string] $After) {
     try {
         Assert-Digest $temp $Before
         if ([IO.File]::Exists($dest)) {
-            Assert-Digest $dest $After
+            Assert-Digest $dest $present
             Replace-GameFile $temp $dest
         } else { [IO.File]::Move($temp,$dest) }
         Assert-Digest $dest $Before
     } finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
 }
 
-function Undo-WindowFix {
-    Assert-Closed
+function Read-InstallRecord {
     $dir = Get-Item -LiteralPath $backup -Force
     if (!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe backup folder.' }
     Assert-RegularFile $journal
     $state = [IO.File]::ReadAllText($journal) | ConvertFrom-Json
-    if ($state.Format -cne 'FahrenheitWindowFix/1' -or $state.MouseFixed -isnot [bool]) {
+    if ($state.Format -cnotin @('FahrenheitWindowFix/1','FahrenheitWindowFix/2') -or $state.MouseFixed -isnot [bool]) {
         throw 'Unrecognized installation record. No changes made.'
     }
     foreach ($hash in @($state.OriginalIni,$state.WindowedIni,$state.Display,$state.Config)) {
@@ -193,7 +194,48 @@ function Undo-WindowFix {
     Assert-Digest (Join-Path $backup 'Fahrenheit.ini.orig') $state.OriginalIni
     if ($state.MouseFixed) {
         Assert-Digest (Join-Path $backup 'FahrenheitSub.exe.orig') $originalGame
-        Restore-GameFile $exe $originalGame $fixedGame
+    }
+    return $state
+}
+
+function Update-MouseFix {
+    $state = Read-InstallRecord
+    $live = Join-Path $game $exe
+    if (!$state.MouseFixed -or (Get-Digest $live) -ne $legacyFixedGame) {
+        throw 'No matching v1.0.0 mouse patch found. Uninstall the previous version first.'
+    }
+    Assert-Digest (Join-Path $game $tool) $state.Display
+    Assert-Digest (Join-Path $game $library) $libraryHash
+    foreach ($name in @($config,$ini)) { Assert-RegularFile (Join-Path $game $name) }
+
+    $id = [Guid]::NewGuid().ToString('N')
+    $nextExe = Join-Path $backup ($id + '.exe.tmp')
+    $nextRecord = Join-Path $backup ($id + '.json.tmp')
+    try {
+        [IO.File]::Copy((Join-Path $backup 'FahrenheitSub.exe.orig'),$nextExe,$false)
+        Set-MouseFix $nextExe
+        $state.Format = 'FahrenheitWindowFix/2'
+        [IO.File]::WriteAllText($nextRecord,($state | ConvertTo-Json))
+        Assert-Closed
+        Assert-Digest $live $legacyFixedGame
+        # Retire the v1 uninstaller before changing the EXE. An interrupted
+        # upgrade can be retried with the old EXE and the new record.
+        Replace-GameFile $nextRecord $journal
+        Replace-GameFile $nextExe $live
+        Assert-Digest $live $fixedGame
+    } finally {
+        foreach ($file in @($nextExe,$nextRecord)) {
+            if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
+        }
+    }
+    Write-Host 'Updated the mouse fix. Your display settings are unchanged. Use the new Uninstall.cmd for removal.'
+}
+
+function Undo-WindowFix {
+    Assert-Closed
+    $state = Read-InstallRecord
+    if ($state.MouseFixed) {
+        Restore-GameFile $exe $originalGame @($legacyFixedGame,$fixedGame)
     }
     Restore-GameFile $ini $state.OriginalIni $state.WindowedIni
     $hashes = @{ $library = $libraryHash; $config = $state.Config; $tool = $state.Display }
@@ -224,7 +266,13 @@ if ($Uninstall) {
     Write-Host 'Fahrenheit Window Fix removed.'
     return
 }
-if (Test-Path -LiteralPath $backup) { throw "Found $backup. Uninstall the previous version first." }
+if (Test-Path -LiteralPath $backup) {
+    if (!$SkipMouseFix -and (Test-Path -LiteralPath $journal)) {
+        Update-MouseFix
+        return
+    }
+    throw "Found $backup. Uninstall the previous version first."
+}
 foreach ($name in @($library,$config,$tool)) {
     if (Test-Path -LiteralPath (Join-Path $game $name)) { throw "Existing $name in the game folder. Move it aside before installing." }
 }
@@ -255,7 +303,7 @@ try {
         Set-MouseFix (Join-Path $stage $exe)
     }
     $state = [ordered]@{
-        Format = 'FahrenheitWindowFix/1'
+        Format = 'FahrenheitWindowFix/2'
         MouseFixed = !$SkipMouseFix
         OriginalIni = Get-Digest $originalIni
         WindowedIni = Get-Digest (Join-Path $stage $ini)
